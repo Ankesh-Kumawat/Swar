@@ -1,6 +1,7 @@
 use crate::settings::{LANGS, Settings, language};
 use anyhow::{Context, Result, anyhow, bail};
 use flate2::read::GzDecoder;
+use serde_json::{Value, json};
 use std::{collections::VecDeque, fs, io::Read, path::PathBuf, sync::mpsc::Receiver};
 use tinyasr::{Event, Files, Models, Session, Word, lid};
 
@@ -19,6 +20,94 @@ pub struct Engine {
     cache: VecDeque<(String, Models)>,
 }
 
+pub struct ModelPack {
+    pub file: &'static str,
+    pub name: &'static str,
+    pub category: &'static str,
+    pub size_mb: f32,
+}
+
+pub const MODEL_CATALOG: &[ModelPack] = &[
+    ModelPack { file: "silero_vad.onnx.gz", name: "Voice Activity (Silero VAD)", category: "Core", size_mb: 1.85 },
+    ModelPack { file: "tinylid.bin.gz", name: "Language ID (TinyLID)", category: "Core", size_mb: 3.70 },
+    ModelPack { file: "tinypar.tpar.gz", name: "Punctuation (TinyPar)", category: "Core", size_mb: 0.68 },
+    ModelPack { file: "hi-mr-ur.tzf.gz", name: "Hindi · Marathi · Urdu", category: "Pack", size_mb: 30.37 },
+    ModelPack { file: "en-es-it-pt.tzf.gz", name: "English · Spanish · Italian · Portuguese", category: "Pack", size_mb: 30.71 },
+    ModelPack { file: "gu-bn-pa-si-or-as.tzf.gz", name: "Gujarati · Bengali · Punjabi · Odia · Assamese", category: "Pack", size_mb: 36.52 },
+    ModelPack { file: "ta-te-kn-ml.tzf.gz", name: "Tamil · Telugu · Kannada · Malayalam", category: "Pack", size_mb: 36.95 },
+    ModelPack { file: "bn.tzf.gz", name: "Bengali", category: "Pack", size_mb: 34.17 },
+    ModelPack { file: "fr-de.tzf.gz", name: "French · German", category: "Pack", size_mb: 30.78 },
+    ModelPack { file: "en-ru-uk.tzf.gz", name: "English · Russian · Ukrainian", category: "Pack", size_mb: 31.85 },
+    ModelPack { file: "zh.tzf.gz", name: "Chinese (Mandarin)", category: "Pack", size_mb: 35.52 },
+    ModelPack { file: "yue.tzf.gz", name: "Cantonese", category: "Pack", size_mb: 37.89 },
+    ModelPack { file: "ja.tzf.gz", name: "Japanese", category: "Pack", size_mb: 36.97 },
+    ModelPack { file: "ko.tzf.gz", name: "Korean", category: "Pack", size_mb: 36.02 },
+    ModelPack { file: "ar.tzf.gz", name: "Arabic", category: "Pack", size_mb: 29.84 },
+    ModelPack { file: "fa.tzf.gz", name: "Persian", category: "Pack", size_mb: 34.16 },
+    ModelPack { file: "en-fa.tzf.gz", name: "English · Persian", category: "Pack", size_mb: 28.72 },
+    ModelPack { file: "en-km.tzf.gz", name: "English · Khmer", category: "Pack", size_mb: 28.73 },
+    ModelPack { file: "tr-az.tzf.gz", name: "Turkish · Azerbaijani", category: "Pack", size_mb: 29.86 },
+    ModelPack { file: "id-ms.tzf.gz", name: "Indonesian · Malay", category: "Pack", size_mb: 29.86 },
+    ModelPack { file: "vi.tzf.gz", name: "Vietnamese", category: "Pack", size_mb: 35.09 },
+    ModelPack { file: "th-lo.tzf.gz", name: "Thai · Lao", category: "Pack", size_mb: 35.10 },
+    ModelPack { file: "my.tzf.gz", name: "Burmese", category: "Pack", size_mb: 34.18 },
+    ModelPack { file: "nl-sv-no-da-is-af.tzf.gz", name: "Dutch · Swedish · Norwegian · Danish", category: "Pack", size_mb: 36.50 },
+    ModelPack { file: "pl-cs-sk.tzf.gz", name: "Polish · Czech · Slovak", category: "Pack", size_mb: 30.34 },
+    ModelPack { file: "bg-sr-hr-bs-sl-mk.tzf.gz", name: "South Slavic (BG · SR · HR · SL · MK)", category: "Pack", size_mb: 35.09 },
+    ModelPack { file: "ro-sq.tzf.gz", name: "Romanian · Albanian", category: "Pack", size_mb: 35.10 },
+    ModelPack { file: "hu-fi-et.tzf.gz", name: "Hungarian · Finnish · Estonian", category: "Pack", size_mb: 36.02 },
+    ModelPack { file: "el.tzf.gz", name: "Greek", category: "Pack", size_mb: 34.18 },
+    ModelPack { file: "he.tzf.gz", name: "Hebrew", category: "Pack", size_mb: 36.05 },
+    ModelPack { file: "be.tzf.gz", name: "Belarusian", category: "Pack", size_mb: 35.07 },
+    ModelPack { file: "lt-lv.tzf.gz", name: "Lithuanian · Latvian", category: "Pack", size_mb: 35.10 },
+    ModelPack { file: "ka-hy.tzf.gz", name: "Georgian · Armenian", category: "Pack", size_mb: 35.11 },
+    ModelPack { file: "kk-ky.tzf.gz", name: "Kazakh · Kyrgyz", category: "Pack", size_mb: 36.02 },
+    ModelPack { file: "uz.tzf.gz", name: "Uzbek", category: "Pack", size_mb: 32.61 },
+    ModelPack { file: "tg.tzf.gz", name: "Tajik", category: "Pack", size_mb: 35.04 },
+    ModelPack { file: "tk.tzf.gz", name: "Turkmen", category: "Pack", size_mb: 35.07 },
+    ModelPack { file: "tt-ba.tzf.gz", name: "Tatar · Bashkir", category: "Pack", size_mb: 36.01 },
+    ModelPack { file: "ku.tzf.gz", name: "Kurdish", category: "Pack", size_mb: 35.08 },
+    ModelPack { file: "mn.tzf.gz", name: "Mongolian", category: "Pack", size_mb: 35.01 },
+    ModelPack { file: "am.tzf.gz", name: "Amharic", category: "Pack", size_mb: 35.03 },
+];
+
+fn appdata_models_dir() -> Option<PathBuf> {
+    std::env::var_os("LOCALAPPDATA").map(|p| PathBuf::from(p).join("Swar").join("models"))
+}
+
+pub fn writable_models_dir() -> PathBuf {
+    if let Ok(exe) = std::env::current_exe() {
+        for dir in exe.ancestors().skip(1).take(4) {
+            for path in [dir.join("tinyasr/models"), dir.join("models")] {
+                if path.is_dir() && fs::OpenOptions::new().create(true).write(true).open(path.join(".write_test")).is_ok() {
+                    let _ = fs::remove_file(path.join(".write_test"));
+                    return path;
+                }
+            }
+        }
+    }
+    appdata_models_dir().unwrap_or_else(|| PathBuf::from("models"))
+}
+
+pub fn model_catalog() -> Vec<Value> {
+    let dir = writable_models_dir();
+    let alt = root_dir().ok();
+    MODEL_CATALOG
+        .iter()
+        .map(|m| {
+            let installed = dir.join(m.file).is_file()
+                || alt.as_ref().is_some_and(|a| a.join(m.file).is_file());
+            json!({
+                "file": m.file,
+                "name": m.name,
+                "category": m.category,
+                "sizeMb": m.size_mb,
+                "installed": installed,
+            })
+        })
+        .collect()
+}
+
 fn root_dir() -> Result<PathBuf> {
     let exe = std::env::current_exe()?;
     for dir in exe.ancestors().skip(1).take(4) {
@@ -28,7 +117,12 @@ fn root_dir() -> Result<PathBuf> {
             }
         }
     }
-    bail!("Model folder missing. Keep Swar beside tinyasr/models or a models folder.")
+    if let Some(dir) = appdata_models_dir()
+        && dir.join("tinylid.bin.gz").is_file()
+    {
+        return Ok(dir);
+    }
+    bail!("Model folder missing. Download Core models in the Models tab.")
 }
 
 fn read_model(root: &std::path::Path, file: &str) -> Result<Vec<u8>> {

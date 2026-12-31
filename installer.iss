@@ -1,5 +1,5 @@
 #define MyAppName "Swar"
-#define MyAppVersion "0.1.0"
+#define MyAppVersion "0.2.0"
 #define MyAppPublisher "Swar Open Source"
 #define MyAppURL "https://github.com/Ankesh-Kumawat/Swar"
 #define MyAppExeName "swar.exe"

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src data:; form-action 'none'; base-uri 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src data:; connect-src https://github.com https://raw.githubusercontent.com https://objects.githubusercontent.com https://api.github.com; form-action 'none'; base-uri 'none'">
 <title>Swar — Dictation</title>
 <link rel="stylesheet" href="style.css">
 </head>
@@ -101,34 +101,31 @@
         <label class="pref"><div>Low CPU mode<small>Review partial text less often</small></div><input type="checkbox" data-setting="low_cpu"></label>
         <label class="pref"><div>Reduce motion<small>Use a still orb and simpler transitions</small></div><input type="checkbox" data-setting="reduce_motion"></label>
       </div>
-      <div class="row about">Swar 0.1 · TinyASR<div class="spacer"></div><button class="secondary" id="quit"><i data-i="power"></i>Quit Swar</button></div>
+      <div class="row about">Swar 0.2.0 · TinyASR<div class="spacer"></div><button class="secondary" id="check-update">Check for updates</button><button class="secondary" id="quit"><i data-i="power"></i>Quit Swar</button></div>
     </section>
     <section id="models" class="scroll">
-      <h2>Speech Models (TinyASR)</h2>
-      <div class="group glass">
-        <div class="pref"><div>Where to place downloaded models<small>Put downloaded <code>.gz</code> files inside a <code>models\</code> folder next to <code>swar.exe</code> (or <code>tinyasr\models\</code> when building from source).</small></div></div>
+      <div class="row tools">
+        <label class="search"><i data-i="search"></i><input id="find-model" type="search" placeholder="Search 41 speech models &amp; languages"></label>
+        <button class="secondary" id="install-starter">Install Core + EN/HI</button>
       </div>
-      <h2>Core Models (Required)</h2>
-      <div class="group glass">
-        <div class="pref"><div>Voice Activity Detection (Silero VAD)<small>silero_vad.onnx.gz · ~1.9 MB</small></div><a class="secondary" href="https://github.com/dkaraush/tinyasr/raw/main/models/silero_vad.onnx.gz" target="_blank">Download</a></div>
-        <div class="pref"><div>Language Identification (TinyLID)<small>tinylid.bin.gz · ~3.7 MB</small></div><a class="secondary" href="https://github.com/dkaraush/tinyasr/raw/main/models/tinylid.bin.gz" target="_blank">Download</a></div>
-        <div class="pref"><div>Punctuation &amp; Formatting (TinyPar)<small>tinypar.tpar.gz · ~0.7 MB</small></div><a class="secondary" href="https://github.com/dkaraush/tinyasr/raw/main/models/tinypar.tpar.gz" target="_blank">Download</a></div>
+      <div class="mbar-top">
+        <div class="seg" id="model-filters">
+          <button class="selected" data-mfilter="all">All</button>
+          <button data-mfilter="core">Core</button>
+          <button data-mfilter="installed">Installed</button>
+          <button data-mfilter="missing">Missing</button>
+        </div>
+        <span class="mdir" id="models-dir"></span>
       </div>
-      <h2>Language Packs</h2>
-      <div class="group glass">
-        <div class="pref"><div>Hindi, Marathi &amp; Urdu<small>hi-mr-ur.tzf.gz · ~30 MB</small></div><a class="secondary" href="https://github.com/dkaraush/tinyasr/raw/main/models/hi-mr-ur.tzf.gz" target="_blank">Download</a></div>
-        <div class="pref"><div>English, Spanish, Italian &amp; Portuguese<small>en-es-it-pt.tzf.gz · ~31 MB</small></div><a class="secondary" href="https://github.com/dkaraush/tinyasr/raw/main/models/en-es-it-pt.tzf.gz" target="_blank">Download</a></div>
-        <div class="pref"><div>All 37+ Language Packs<small>Browse the full TinyASR models catalog on GitHub</small></div><a class="secondary" href="https://github.com/dkaraush/tinyasr/tree/main/models" target="_blank">Open Catalog</a></div>
-      </div>
+      <div id="model-grid"></div>
     </section>
     <section id="planned" class="scroll">
       <h2>Planned &amp; Open Source Roadmap</h2>
       <div class="group glass">
-        <div class="pref"><div>Auto-download speech models<small>Download TinyASR language models on demand instead of bundling 1.3 GB in the repo.</small></div></div>
-        <div class="pref"><div>Windows Installer (.exe)<small>One-click Inno Setup / WiX installer with Start Menu shortcut and uninstaller.</small></div></div>
-        <div class="pref"><div>Custom global hotkeys &amp; per-app profiles<small>Configure push-to-talk / toggle shortcuts and custom formatting rules per app.</small></div></div>
+        <div class="pref"><div>Per-app dictation profiles<small>Automatic formatting, tone, and language rules depending on which Windows app is focused.</small></div></div>
         <div class="pref"><div>GPU / DirectML acceleration<small>Optional hardware acceleration for faster transcription on supported GPUs.</small></div></div>
-        <div class="pref"><div>Audio device selector &amp; noise suppression<small>Pick specific microphone inputs and apply built-in RNNoise/VAD filtering.</small></div></div>
+        <div class="pref"><div>Built-in noise suppression<small>RNNoise / spectral filtering to improve recognition in noisy environments.</small></div></div>
+        <div class="pref"><div>One-click in-app self-updater<small>Automatically download and apply new Swar releases inside Settings.</small></div></div>
       </div>
       <h2>Want to contribute?</h2>
       <div class="group glass">

@@ -13,7 +13,9 @@ use settings::{Entry, LANGS, Settings, save};
 use shell::Shell;
 use std::{
     fs,
+    os::windows::process::CommandExt,
     path::PathBuf,
+    process::Command,
     ptr,
     sync::{
         Arc, OnceLock,
@@ -40,6 +42,13 @@ enum Message {
     Preview(u64, String, String),
     Final(u64, Result<(String, String)>),
     Delivered(u64, String),
+    ModelProgress {
+        file: String,
+        downloaded: u64,
+        total: u64,
+        done: bool,
+        error: Option<String>,
+    },
 }
 struct Job {
     id: u64,
@@ -165,7 +174,9 @@ impl App {
     fn init(&self) {
         self.ui.main_only(
             json!({"type":"init","settings":self.settings,"languages":*LANGS,
-            "history":self.history,"devices":audio::devices(),"keyError":self.key_error}),
+            "history":self.history,"devices":audio::devices(),"keyError":self.key_error,
+            "models":engine::model_catalog(),
+            "modelsDir":engine::writable_models_dir().display().to_string()}),
         );
     }
     fn notify(&self, msg: &str) {
@@ -438,6 +449,123 @@ impl App {
                 self.history = next;
                 self.send_history();
             }
+            "models_list" => self.ui.main_only(json!({
+                "type": "models",
+                "models": engine::model_catalog(),
+                "dir": engine::writable_models_dir().display().to_string()
+            })),
+            "download_model" => {
+                let file = v["file"].as_str().unwrap_or_default().to_owned();
+                if let Some(pack) = engine::MODEL_CATALOG.iter().find(|m| m.file == file) {
+                    let proxy = self.proxy.clone();
+                    let total = (pack.size_mb * 1_048_576.0) as u64;
+                    let dir = engine::writable_models_dir();
+                    thread::spawn(move || {
+                        if let Err(e) = fs::create_dir_all(&dir) {
+                            let _ = proxy.send_event(Message::ModelProgress {
+                                file,
+                                downloaded: 0,
+                                total,
+                                done: true,
+                                error: Some(e.to_string()),
+                            });
+                            return;
+                        }
+                        let dest = dir.join(&file);
+                        let part = dir.join(format!("{file}.part"));
+                        let _ = fs::remove_file(&part);
+                        let url = format!("https://raw.githubusercontent.com/dkaraush/tinyasr/main/models/{file}");
+                        let child = Command::new("curl.exe")
+                            .args(["-fsSL", "-o"])
+                            .arg(&part)
+                            .arg(&url)
+                            .creation_flags(0x0800_0000)
+                            .spawn();
+                        let mut child = match child {
+                            Ok(c) => c,
+                            Err(e) => {
+                                let _ = proxy.send_event(Message::ModelProgress {
+                                    file,
+                                    downloaded: 0,
+                                    total,
+                                    done: true,
+                                    error: Some(format!("curl failed: {e}")),
+                                });
+                                return;
+                            }
+                        };
+                        loop {
+                            let downloaded = fs::metadata(&part).map(|m| m.len()).unwrap_or(0);
+                            match child.try_wait() {
+                                Ok(Some(status)) if status.success() => {
+                                    if let Err(e) = fs::rename(&part, &dest) {
+                                        let _ = proxy.send_event(Message::ModelProgress {
+                                            file,
+                                            downloaded,
+                                            total,
+                                            done: true,
+                                            error: Some(e.to_string()),
+                                        });
+                                    } else {
+                                        let final_len = fs::metadata(&dest).map(|m| m.len()).unwrap_or(total);
+                                        let _ = proxy.send_event(Message::ModelProgress {
+                                            file,
+                                            downloaded: final_len,
+                                            total: final_len.max(total),
+                                            done: true,
+                                            error: None,
+                                        });
+                                    }
+                                    break;
+                                }
+                                Ok(Some(status)) => {
+                                    let _ = fs::remove_file(&part);
+                                    let _ = proxy.send_event(Message::ModelProgress {
+                                        file,
+                                        downloaded,
+                                        total,
+                                        done: true,
+                                        error: Some(format!("Download failed ({status})")),
+                                    });
+                                    break;
+                                }
+                                Ok(None) => {
+                                    let _ = proxy.send_event(Message::ModelProgress {
+                                        file: file.clone(),
+                                        downloaded,
+                                        total,
+                                        done: false,
+                                        error: None,
+                                    });
+                                    thread::sleep(Duration::from_millis(180));
+                                }
+                                Err(e) => {
+                                    let _ = fs::remove_file(&part);
+                                    let _ = proxy.send_event(Message::ModelProgress {
+                                        file,
+                                        downloaded,
+                                        total,
+                                        done: true,
+                                        error: Some(e.to_string()),
+                                    });
+                                    break;
+                                }
+                            }
+                        }
+                    });
+                }
+            }
+            "delete_model" => {
+                let file = v["file"].as_str().unwrap_or_default();
+                if engine::MODEL_CATALOG.iter().any(|m| m.file == file) {
+                    let _ = fs::remove_file(engine::writable_models_dir().join(file));
+                    self.ui.main_only(json!({
+                        "type": "models",
+                        "models": engine::model_catalog(),
+                        "dir": engine::writable_models_dir().display().to_string()
+                    }));
+                }
+            }
             "quit" => {
                 self.ui.tray.take();
                 quit()
@@ -473,6 +601,29 @@ impl App {
                 self.inserting = false;
                 self.ui.emit(json!({"type":"delivery","text":status}));
                 self.end_preview(true);
+            }
+            Message::ModelProgress {
+                file,
+                downloaded,
+                total,
+                done,
+                error,
+            } => {
+                self.ui.main_only(json!({
+                    "type": "model_progress",
+                    "file": file,
+                    "downloaded": downloaded,
+                    "total": total,
+                    "done": done,
+                    "error": error,
+                }));
+                if done {
+                    self.ui.main_only(json!({
+                        "type": "models",
+                        "models": engine::model_catalog(),
+                        "dir": engine::writable_models_dir().display().to_string()
+                    }));
+                }
             }
             _ => {}
         }

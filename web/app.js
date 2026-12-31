@@ -5,6 +5,7 @@ const hud=document.documentElement.dataset.view==='hud';
 const paths={
   wave:"M3 10v4M7.5 6v12M12 3v18M16.5 7v10M21 10v4",
   history:"M3 11a9 9 0 1 1 2 7M3 5v6h6M12 7v5l3 2",
+  download:"M12 3v12m0 0-4-4m4 4 4-4M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2",
   book:"M12 6Q8 3 2 5v14q6-2 10 1 4-3 10-1V5q-6-2-10 1v14",
   globe:"M21.5 12a9.5 9.5 0 1 1-19 0 9.5 9.5 0 1 1 19 0M2.5 12h19M12 2.5q-9 9.5 0 19 9-9.5 0-19",
   settings:"M10 2h4l.6 2.3 2.3 1.3 2.3-.7 2 3.5-1.7 1.8v3.6l1.7 1.8-2 3.5-2.3-.7-2.3 1.3L14 22h-4l-.6-2.3-2.3-1.3-2.3.7-2-3.5 1.7-1.8v-3.6L2.8 8.4l2-3.5 2.3.7 2.3-1.3L10 2ZM15.4 12a3.4 3.4 0 1 1-6.8 0 3.4 3.4 0 1 1 6.8 0",
@@ -26,7 +27,7 @@ function icon(name) {
 all('[data-i]').forEach(i=>i.innerHTML=icon(i.dataset.i));
 const send=(action,params={})=>window.ipc?.postMessage(JSON.stringify({action,...params}));
 const art=hud?null:makeArt();
-let cfg,langs=[],historyItems=[],devices=[],page='dictate',tab='words',capturing=null,filter=false;
+let cfg,langs=[],historyItems=[],devices=[],modelPacks=[],modelsDir='',modelFilter='all',modelProgress={},page='dictate',tab='words',capturing=null,filter=false;
 let phase='idle',previous='',startTime,timer,toastTimer,frameCount=0;
 let locked=false, globalError='';
 const transcript=$('transcript');
@@ -68,6 +69,7 @@ function go(next){
   all('[data-page]').forEach(b=>{b.classList.toggle('active',b.dataset.page===page);if(b.dataset.page===page)$('title').textContent=b.textContent});
   all('section').forEach(s=>s.classList.toggle('current',s.id===page));
   if(next==='languages')renderLanguages();
+  if(next==='models'){send('models_list');renderModels();}
   if(next==='settings')send('devices');
   if(next==='history')renderHistory();
   if(next==='words')renderWords();
@@ -230,6 +232,60 @@ function empty(shape,title,detail){
   const div=node('div','empty');div.innerHTML='<i>'+icon(shape)+'</i>';
   div.append(node('h3','',title),node('p','',detail));return div;
 }
+function renderModels(){
+  const grid=$('model-grid');if(!grid)return;
+  const q=($('find-model')?.value||'').toLowerCase().trim();
+  const dirEl=$('models-dir');
+  if(dirEl)dirEl.textContent=modelsDir?`Folder: ${modelsDir}`:'';
+  const items=modelPacks.filter(m=>{
+    if(modelFilter==='core'&&m.category!=='Core')return false;
+    if(modelFilter==='installed'&&!m.installed)return false;
+    if(modelFilter==='missing'&&m.installed)return false;
+    return !q||m.name.toLowerCase().includes(q)||m.file.toLowerCase().includes(q);
+  });
+  if(!items.length){
+    grid.replaceChildren(empty('search','No matching models','Try another filter or search term.'));
+    return;
+  }
+  grid.replaceChildren(...items.map(m=>{
+    const prog=modelProgress[m.file];
+    const card=node('div','mcard glass'+(m.installed?' installed':''));
+    const head=node('div','mhead');
+    const title=node('div','mtitle',m.name);title.title=m.name;
+    head.append(title);
+    const badge=node('span','mbadge '+(m.installed?'ok':m.category==='Core'?'core':'miss'),m.installed?'Installed':m.category);
+    head.append(badge);
+    card.append(head);
+    if(prog&&!prog.done){
+      const pct=prog.total?Math.min(99,Math.round((prog.downloaded/prog.total)*100)):0;
+      const barWrap=node('div','mprog');
+      const bar=node('div','mbar');bar.style.width=pct+'%';
+      barWrap.append(bar);
+      const ptxt=node('div','mmeta');
+      ptxt.append(node('span','',`${(prog.downloaded/1048576).toFixed(1)}/${(prog.total/1048576).toFixed(1)} MB`),node('span','',`${pct}%`));
+      card.append(barWrap,ptxt);
+    }else if(prog?.error){
+      card.append(node('div','merr',prog.error));
+    }
+    const foot=node('div','mfoot');
+    const st=node('span','mmeta',`${m.file.replace(/\.(tzf|onnx|bin|tpar)\.gz$/,'')} · ${m.sizeMb.toFixed(1)} MB`);
+    st.title=m.file;
+    const act=node('button',m.installed?'rm':'primary-pill',prog&&!prog.done?'…':m.installed?'Remove':'Download');
+    act.disabled=Boolean(prog&&!prog.done);
+    act.onclick=()=>{
+      if(m.installed){
+        send('delete_model',{file:m.file});
+      }else{
+        modelProgress[m.file]={downloaded:0,total:Math.round(m.sizeMb*1048576),done:false,error:null};
+        renderModels();
+        send('download_model',{file:m.file});
+      }
+    };
+    foot.append(st,act);
+    card.append(foot);
+    return card;
+  }));
+}
 function renderLanguages(){
   const query=$('find-language').value.toLowerCase().trim(),grid=$('lang-grid');
   $('lang-help').textContent=langs.length+' modes · Auto picks one language per recording. Star at least two favorites. Auto uses the first starred script for each language.';
@@ -299,6 +355,26 @@ function bindControls(){
   });
   $('find-language').oninput=renderLanguages;
   $('find-history').oninput=renderHistory;
+  if($('find-model'))$('find-model').oninput=renderModels;
+  all('[data-mfilter]').forEach(b=>b.onclick=()=>{
+    modelFilter=b.dataset.mfilter;
+    all('[data-mfilter]').forEach(x=>x.classList.toggle('selected',x===b));
+    renderModels();
+  });
+  if($('install-starter'))$('install-starter').onclick=()=>{
+    const starter=['silero_vad.onnx.gz','tinylid.bin.gz','tinypar.tpar.gz','en-es-it-pt.tzf.gz','hi-mr-ur.tzf.gz'];
+    let queued=0;
+    starter.forEach(file=>{
+      const m=modelPacks.find(p=>p.file===file);
+      if(m&&!m.installed&&!(modelProgress[file]&&!modelProgress[file].done)){
+        modelProgress[file]={downloaded:0,total:Math.round(m.sizeMb*1048576),done:false,error:null};
+        send('download_model',{file});
+        queued++;
+      }
+    });
+    if(queued){renderModels();toast(`Downloading ${queued} starter model(s)…`);}
+    else toast('Starter models already installed!');
+  };
   $('favorite-filter').onclick=()=>{filter=!filter;$('favorite-filter').classList.toggle('selected',filter);renderLanguages()};
   $('clear').onclick=()=>confirmAction('Clear history?','Remove all transcripts from history. The current editor will stay open.','Clear all',()=>send('clear'));
   all('[data-tab]').forEach(b=>b.onclick=()=>{tab=b.dataset.tab;$('word-form').reset();renderWords()});
@@ -369,6 +445,18 @@ function bindControls(){
     wrap.append(btn,menu,sel);
     sync();
   });
+  const upd=$('check-update');
+  if(upd)upd.onclick=async()=>{
+    upd.disabled=true;upd.textContent='Checking…';
+    try{
+      const r=await fetch('https://api.github.com/repos/Ankesh-Kumawat/Swar/releases/latest');
+      if(!r.ok)throw new Error();
+      const d=await r.json();
+      const tag=d.tag_name||'v0.2.0';
+      toast(tag==='v0.2.0'?'Swar is up to date (v0.2.0)':`New version ${tag} available on GitHub!`);
+    }catch{toast('Could not check for updates')}
+    upd.disabled=false;upd.textContent='Check for updates';
+  };
   $('style').onchange=()=>save({style:$('style').value});
   $('device').onchange=()=>save({mic:$('device').value});
   all('[data-setting]').forEach(b=>b.onchange=()=>{
@@ -389,7 +477,17 @@ window.swar=e=>{
   }
   if(!hud){
     if(e.type==='init'){
-      langs=e.languages;historyItems=e.history;devices=e.devices;applySettings(e.settings,e.keyError);return;
+      langs=e.languages;historyItems=e.history;devices=e.devices;
+      modelPacks=e.models||[];modelsDir=e.modelsDir||'';
+      applySettings(e.settings,e.keyError);return;
+    }
+    if(e.type==='models'){modelPacks=e.models||[];modelsDir=e.dir||modelsDir;if(page==='models')renderModels();return}
+    if(e.type==='model_progress'){
+      modelProgress[e.file]={downloaded:e.downloaded,total:e.total,done:e.done,error:e.error};
+      if(e.done&&!e.error)toast(`Downloaded ${e.file}`);
+      if(e.done&&e.error)toast(`${e.file}: ${e.error}`);
+      if(page==='models')renderModels();
+      return;
     }
     if(e.type==='settings'){applySettings(e.settings,e.keyError);return}
     if(e.type==='devices'){devices=e.devices;renderDevices();return}
