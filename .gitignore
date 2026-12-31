@@ -1,4 +1,6 @@
 /target/
+/tinyasr/target/
+/tinyasr/models/
 /previews/
 /dist/
 /*.exe

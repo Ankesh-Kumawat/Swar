@@ -7,7 +7,10 @@ use std::{
 use tao::{platform::windows::WindowExtWindows, window::Window};
 use windows_sys::Win32::{
     Foundation::{GlobalFree, HWND},
-    Graphics::Gdi::{GetMonitorInfoW, MONITOR_DEFAULTTONEAREST, MONITORINFO, MonitorFromWindow},
+    Graphics::Gdi::{
+        CreateRoundRectRgn, DeleteObject, GetMonitorInfoW, MONITOR_DEFAULTTONEAREST, MONITORINFO,
+        MonitorFromWindow, SetWindowRgn,
+    },
     System::{DataExchange::*, Memory::*},
     UI::{Input::KeyboardAndMouse::*, WindowsAndMessaging::*},
 };
@@ -58,7 +61,7 @@ fn down(vk: u32) -> bool {
     unsafe { GetAsyncKeyState(vk as i32) < 0 }
 }
 
-pub fn held(key: &Key) -> bool {
+fn held(key: &Key) -> bool {
     down(key.vk)
         && [
             (MOD_ALT, VK_MENU),
@@ -67,6 +70,47 @@ pub fn held(key: &Key) -> bool {
         ]
         .iter()
         .all(|(m, k)| key.mods & m == 0 || down((*k).into()))
+}
+
+// Windows normally suppresses auto-repeat with MOD_NOREPEAT. Still treat the
+// entire press as one gesture, including while a cancelled recording winds down.
+#[derive(Default)]
+pub struct TalkKey {
+    active: Option<Key>,
+    up_since: Option<Instant>,
+}
+
+impl TalkKey {
+    pub const POLL: Duration = Duration::from_millis(12);
+    const RELEASE: Duration = Duration::from_millis(36);
+
+    pub fn press(&mut self, key: &Key) -> bool {
+        if self.active.is_some() {
+            return false;
+        }
+        self.active = Some(key.clone());
+        true
+    }
+
+    pub fn pending(&self) -> bool {
+        self.active.is_some()
+    }
+
+    pub fn released(&mut self, now: Instant) -> bool {
+        self.sample(now, self.active.as_ref().is_some_and(held))
+    }
+
+    fn sample(&mut self, now: Instant, down: bool) -> bool {
+        if down || !self.pending() {
+            self.up_since = None;
+            return false;
+        }
+        if now.duration_since(*self.up_since.get_or_insert(now)) < Self::RELEASE {
+            return false;
+        }
+        *self = Self::default();
+        true
+    }
 }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -171,10 +215,43 @@ pub fn copy(window: &Window, text: &str) -> Result<()> {
     bail!("Could not copy. Try again.")
 }
 
-pub fn show_overlay(hud: &Window) {
+pub fn init_overlay(hud: &Window) {
     unsafe {
-        // Tao sets WS_EX_LAYERED for mouse pass-through. Initialize the layer before showing it.
+        // Tao sets WS_EX_LAYERED for mouse pass-through. Set up the layer once.
         SetLayeredWindowAttributes(hud.hwnd() as HWND, 0, 255, LWA_ALPHA);
+    }
+}
+
+// A click-through WebView2 host can paint its own opaque backing outside the
+// HTML pill. Limit the actual HWND to the pill, including on mixed-DPI screens.
+pub fn show_overlay(hud: &Window, bounds: [f64; 5]) -> Result<()> {
+    let size = hud.inner_size();
+    let [left, top, right, bottom, radius] = bounds;
+    let x = |n: f64| (n * size.width as f64).round() as i32;
+    let y = |n: f64| (n * size.height as f64).round() as i32;
+    let (l, t, r, b) = (x(left), y(top), x(right), y(bottom));
+    let diameter = x(2.0 * radius).min(b - t).min(r - l);
+    ensure!(
+        l >= 0 && t >= 0 && r <= size.width as i32 && b <= size.height as i32 && diameter > 0,
+        "Invalid preview bounds"
+    );
+    // WebView2 positions the pill in the client area. SetWindowRgn starts
+    // at the outer frame, which can include invisible borders even without a title bar.
+    let client = hud.inner_position()?;
+    let frame = hud.outer_position()?;
+    let (dx, dy) = (client.x - frame.x, client.y - frame.y);
+    unsafe {
+        // RoundRectRgn excludes the bottom and right pixel. Windows owns the
+        // region after success. On failure we must release it ourselves.
+        let region = CreateRoundRectRgn(l + dx, t + dy, r + dx + 1, b + dy + 1, diameter, diameter);
+        ensure!(!region.is_null(), "Could not shape the preview");
+        if SetWindowRgn(hud.hwnd() as HWND, region, 1) == 0 {
+            DeleteObject(region);
+            bail!("Could not apply the preview shape");
+        }
+        if IsWindowVisible(hud.hwnd() as HWND) != 0 {
+            return Ok(());
+        }
         let monitor = MonitorFromWindow(GetForegroundWindow(), MONITOR_DEFAULTTONEAREST);
         let mut info = MONITORINFO {
             cbSize: size_of::<MONITORINFO>() as u32,
@@ -193,6 +270,7 @@ pub fn show_overlay(hud: &Window) {
             SWP_NOACTIVATE | SWP_NOSIZE | SWP_SHOWWINDOW,
         );
     }
+    Ok(())
 }
 
 pub fn hide_overlay(hud: &Window) {
@@ -216,6 +294,32 @@ pub fn warning(msg: &str) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn one_start_and_stop_per_hold_despite_repeats_and_transient_key_up() {
+        let key = Key {
+            mods: MOD_ALT,
+            vk: b'Q'.into(),
+        };
+        let mut talk = TalkKey::default();
+        let mut now = Instant::now();
+        for _ in 0..3 {
+            assert!(talk.press(&key));
+            for frame in 0..500 {
+                now += TalkKey::POLL;
+                assert!(!talk.sample(now, !matches!(frame % 40, 20..=22)));
+                assert!(!talk.press(&key));
+            }
+            for _ in 0..3 {
+                now += TalkKey::POLL;
+                assert!(!talk.sample(now, false));
+            }
+            now += TalkKey::POLL;
+            assert!(talk.sample(now, false));
+            assert!(!talk.sample(now, false));
+            assert!(!talk.pending());
+        }
+    }
+
     #[test]
     fn register_change_and_release_shortcuts() {
         // Exercise Windows registration without synthesizing any global key events.

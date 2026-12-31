@@ -103,16 +103,31 @@ function paintMeter(value){
   frameCount+=.69;
   [...meter.children].forEach((b,i)=>{
     const sample=.42+.58*Math.sin(frameCount-i*.71)**2;
-    b.style.height=(3+Math.min(1,value*2)*sample*17)+'px';
+    b.style.transform='scaleY('+(0.15+Math.min(1,value*2)*sample*0.85)+')';
   });
 }
 function hudNotice(text){
   $('live-status').textContent=text;
   $('live').textContent='';$('capsule').classList.remove('full');$('esc').hidden=true;
 }
+function showLiveText(text){
+  const live=$('live');
+  if(!text||live.textContent===text)return;
+  live.textContent=text;
+  live.scrollTop=live.scrollHeight;
+}
+function reportHudBounds(){
+  const pill=$('capsule'), box=pill.getBoundingClientRect();
+  if(!innerWidth||!innerHeight||!box.width||!box.height)return;
+  const radius=parseFloat(getComputedStyle(pill).borderTopLeftRadius);
+  send('hudBounds',{full:pill.classList.contains('full'),bounds:[
+    box.left/innerWidth,box.top/innerHeight,box.right/innerWidth,box.bottom/innerHeight,radius/innerWidth
+  ]});
+}
 function liveEvent(e){
   switch(e.type){
     case 'start':
+      if(phase==='listening')break;
       phase='listening';startTime=Date.now();clock.textContent='00:00';
       clearInterval(timer);timer=setInterval(()=>clock.textContent=elapsed(Date.now()-startTime),300);
       document.body.classList.add('recording');
@@ -120,6 +135,7 @@ function liveEvent(e){
       if(hud){
         $('capsule').classList.add('full');$('esc').hidden=!e.escape;
         $('live-status').textContent='Listening';$('live').textContent='';
+        $('live').dataset.placeholder='Waiting for speech…';
         document.body.classList.toggle('reduced',e.reduced);
       }else{
         previous=transcript.value;transcript.value='';transcript.readOnly=true;
@@ -133,16 +149,24 @@ function liveEvent(e){
     case 'level': if(phase==='listening')paintMeter(e.value);break;
     case 'preview':
       if(hud){
-        if(phase==='listening')$('live-status').textContent='Listening · '+codeOf(e.language);
-        $('live').textContent=e.text;$('live').scrollTop=$('live').scrollHeight;
+        const status='Listening · '+codeOf(e.language);
+        if(phase==='listening'&&$('live-status').textContent!==status)$('live-status').textContent=status;
+        // A language recheck can briefly produce a blank partial. Keep the last
+        // draft until its replacement arrives, without clearing the live region.
+        showLiveText(e.text);
       }else{
-        transcript.value=e.text;transcript.scrollTop=transcript.scrollHeight;
+        if(e.text && transcript.value!==e.text){
+          transcript.value=e.text;transcript.scrollTop=transcript.scrollHeight;
+        }
         if(phase==='listening')$('caption').textContent='Live · '+langName(e.language);
         updateText();
       }break;
     case 'processing':
       phase='processing';clearInterval(timer);paintMeter(0);
-      if(hud)$('live-status').textContent='Finishing…';
+      if(hud){
+        $('live-status').textContent='Finishing…';
+        $('live').dataset.placeholder='Transcribing audio…';
+      }
       else {$('caption').textContent='Finishing…';$('record').disabled=true;$('record').querySelector('span').textContent='Finishing…';animate()}
       break;
     case 'cancel':
@@ -151,14 +175,19 @@ function liveEvent(e){
       break;
     case 'done':
       reset();previous='';
-      if(hud)hudNotice(e.typing?'Typing…':'Ready in Swar');
+      if(hud){
+        $('live-status').textContent=e.typing?'Typing…':'Ready in Swar';
+        showLiveText(e.entry.text);
+      }
       else{
         transcript.value=e.entry.text;transcript.scrollTop=0;updateText();
         $('caption').textContent=langName(e.entry.language);
         clock.textContent=elapsed(e.entry.duration);
       }
       break;
-    case 'cycle':case 'delivery':
+    case 'delivery':
+      if(hud)$('live-status').textContent=e.text;else toast(e.text);break;
+    case 'cycle':
       if(hud)hudNotice(e.text);else toast(e.text);break;
   }
 }
@@ -175,7 +204,7 @@ function applySettings(s,error){
   all('[data-key]').forEach(b=>{b.innerHTML=shortcut(cfg[b.dataset.key]);b.classList.remove('capturing')});
   all('[data-off]').forEach(b=>b.disabled=!cfg[b.dataset.off]);
   all('[data-hold]').forEach(b=>b.classList.toggle('selected',String(cfg.hold)===b.dataset.hold));
-  $('mode-help').textContent=cfg.hold?'Release to finish dictating':'Press once to start and again to stop';
+  $('mode-help').textContent=cfg.hold?'Mic stays on for 0.5s after release':'Press once to start and again to stop';
   $('key-error').textContent=globalError;
   all('[data-setting]').forEach(box=>box.checked=cfg[box.dataset.setting]);
   $('style').value=cfg.style;
@@ -328,6 +357,8 @@ window.swar=e=>{
     if(e.type==='hidden'){locked=e.value;animate();return}
   }
   liveEvent(e);
+  if(hud&&['start','cancel','cycle'].includes(e.type))reportHudBounds();
 };
+if(hud)window.addEventListener('resize',reportHudBounds);
 if(!hud)bindControls();
 send('ready',{hud});

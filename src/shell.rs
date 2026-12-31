@@ -71,8 +71,15 @@ fn webview(context: &mut WebContext, window: &Window, proxy: Proxy, hud: bool) -
                 "data-view=\"main\""
             },
         );
-    let view = WebViewBuilder::new_with_web_context(context)
-        .with_transparent(true)
+    let builder = WebViewBuilder::new_with_web_context(context);
+    let builder = if hud {
+        // The HUD uses an exact native clipping region. Keep the backing dark
+        // so even the antialiased rim matches the glass while its shape changes.
+        builder.with_background_color((21, 24, 39, 255))
+    } else {
+        builder.with_transparent(true)
+    };
+    let view = builder
         .with_focused(false)
         .with_incognito(true)
         .with_browser_accelerator_keys(false)
@@ -139,7 +146,7 @@ impl Shell {
             .with_title("Swar live preview")
             .with_inner_size(LogicalSize::new(516., 138.))
             .with_resizable(false)
-            .with_transparent(true)
+            .with_transparent(false)
             .with_visible(false)
             .with_focused(false)
             .with_focusable(false)
@@ -148,6 +155,7 @@ impl Shell {
             .with_always_on_top(true)
             .build(events)?;
         hud.set_ignore_cursor_events(true)?;
+        desktop::init_overlay(&hud);
         let mut context = WebContext::new(Some(path.join("WebView")));
         let main_view = webview(&mut context, &main, proxy.clone(), false)?;
         let hud_view = webview(&mut context, &hud, proxy.clone(), true)?;
@@ -172,8 +180,8 @@ impl Shell {
         self.main_only(json!({"type":"hidden","value":true}));
         self.main.set_visible(false);
     }
-    pub fn show_hud(&self) {
-        desktop::show_overlay(&self.hud)
+    pub fn show_hud(&self, bounds: [f64; 5]) -> Result<()> {
+        desktop::show_overlay(&self.hud, bounds)
     }
     pub fn hide_hud(&self) {
         desktop::hide_overlay(&self.hud)
@@ -189,3 +197,6 @@ impl Shell {
             .evaluate_script(&format!("window.swar?.({value})"));
     }
 }
+
+#[cfg(test)]
+mod tests;

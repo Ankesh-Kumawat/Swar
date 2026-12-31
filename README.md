@@ -16,7 +16,7 @@ Open **Swar.exe**. Windows needs the WebView2 runtime, an available microphone a
 
 | Control | What it does |
 | --- | --- |
-| Hold **Alt + Q** in a text field | Speak and release to type the final text. Keep the destination focused. |
+| Hold **Alt + Q** in a text field | Release as you finish speaking. The mic stays on for another half second to catch your last word. Keep the destination focused until typing finishes. |
 | **Alt + L** | Cycle between Auto and the starred modes, initially English and Hindi + English. |
 | **Start dictation** in Swar | Click once to start, again to finish. Edit and copy the transcript from Swar. |
 | **Esc** with modifiers released | Cancel during recording or recognition if Windows grants the shortcut. Swar also has a cancel button. |
@@ -29,7 +29,8 @@ In **Settings → Keyboard**, click a shortcut and press a new combination. Use 
 - **Auto · Favorites** chooses one spoken language per recording from your starred languages. Start with English and Hindi if you use both. **Auto · All languages** considers the wider catalog and needs more initial speech. Very short, noisy or synthetic clips can give the wrong result. Choosing the language yourself skips detection.
 - **Hindi + English** can retain inline English words with Hindi in Devanagari. **Hindi · Devanagari** favors the Hindi script. Automatic selection cannot reliably distinguish writing systems. Choose the desired variant manually for consistent spelling.
 - The catalog contains 94 language, script and dialect modes from 37 packs. The first two favorites are warmed for automatic mode. The most recent two packs stay in memory. Other packs load on demand.
-- The floating preview shows provisional text that can change. Stopping finalizes the transcript. Each recording is limited to 15 minutes. Low CPU mode reduces the frequency of intermediate refinements.
+- Hold the shortcut again during that half second to continue the same recording. Toggle mode and the Stop button end capture immediately. Each recording is limited to 15 minutes.
+- The floating preview shows provisional text that can change. It stays visible through recognition and typing, then shows the final text for about two seconds. Low CPU mode reduces the frequency of intermediate refinements.
 - **Dictionary** accepts up to 64 short speech hints. The recognizer can ignore hints it cannot encode. **Snippets** expand whole spoken phrases in the final text. For example, a phrase like “project name” can expand to “AniPlix”. Clean English removes common fillers. Casual style lowercases the transcript and drops its final period. These are local formatting rules.
 
 ## Text and privacy

@@ -6,7 +6,7 @@ mod settings;
 mod shell;
 
 use anyhow::{Context, Result, anyhow, ensure};
-use desktop::{CANCEL, CYCLE, TALK, Target};
+use desktop::{CANCEL, CYCLE, TALK, TalkKey, Target};
 use engine::{Audio, Engine};
 use serde_json::{Value, json};
 use settings::{Entry, LANGS, Settings, save};
@@ -92,8 +92,55 @@ struct Recording {
     stop: Option<Sender<()>>,
     target: Option<Target>,
     hold: bool,
-    show_hud: bool,
+    release_deadline: Option<Instant>,
     duration: Option<u64>,
+}
+
+impl Recording {
+    // Speech and microphone buffers can trail a key release by a few frames.
+    // Keep streaming to the same decoder, without delaying an explicit Stop.
+    const RELEASE_TAIL: Duration = Duration::from_millis(500);
+    const LIMIT: Duration = Duration::from_secs(15 * 60);
+
+    fn deadline(&mut self, now: Instant, released: bool) -> Instant {
+        if self.hold && released {
+            self.release_deadline
+                .get_or_insert(now + Self::RELEASE_TAIL);
+        }
+        let limit = self.start + Self::LIMIT;
+        self.release_deadline.map_or(limit, |at| at.min(limit))
+    }
+}
+
+// A live preview has no expiry, including while recognition or typing is busy.
+// Start the dismissal timer only when there is a final result or a notice.
+#[derive(Clone, Copy)]
+enum Hud {
+    Hidden,
+    Active,
+    Result(Instant),
+    Notice(Instant),
+}
+
+impl Hud {
+    fn expires() -> Instant {
+        Instant::now() + Duration::from_millis(2100)
+    }
+
+    fn deadline(self) -> Option<Instant> {
+        match self {
+            Self::Result(t) | Self::Notice(t) => Some(t),
+            Self::Hidden | Self::Active => None,
+        }
+    }
+
+    fn accepts(self, full: bool) -> bool {
+        match self {
+            Self::Hidden => false,
+            Self::Active | Self::Result(_) => full,
+            Self::Notice(_) => !full,
+        }
+    }
 }
 
 struct App {
@@ -104,9 +151,10 @@ struct App {
     settings: Settings,
     history: Vec<Entry>,
     recording: Option<Recording>,
+    talk_key: TalkKey,
     serial: u64,
     inserting: bool,
-    hud_until: Option<Instant>,
+    hud: Hud,
     editing_key: Option<Instant>,
     key_error: String,
     smoke: bool,
@@ -123,13 +171,22 @@ impl App {
     fn notify(&self, msg: &str) {
         self.ui.main_only(json!({"type":"toast","text":msg}));
     }
-    fn show_briefly(&mut self) {
-        self.ui.show_hud();
-        self.hud_until = Some(Instant::now() + Duration::from_millis(2100));
+    fn end_preview(&mut self, success: bool) {
+        if matches!(self.hud, Hud::Active) {
+            self.hud = if success {
+                Hud::Result(Hud::expires())
+            } else {
+                Hud::Notice(Hud::expires())
+            };
+        }
     }
     fn start(&mut self, hotkey: bool) -> Result<()> {
         ensure!(!self.inserting, "Finishing the previous dictation.");
-        if self.recording.is_some() {
+        if let Some(r) = &mut self.recording {
+            // Re-gripping the shortcut during the tail continues this take.
+            if hotkey && r.hold && r.release_deadline.take().is_some() {
+                return Ok(());
+            }
             self.stop();
             return Ok(());
         }
@@ -156,7 +213,7 @@ impl App {
             stop: Some(stop),
             target: (external && self.settings.insert).then_some(target),
             hold: hotkey && self.settings.hold,
-            show_hud,
+            release_deadline: None,
             duration: None,
         });
         let escape = desktop::escape(true);
@@ -173,13 +230,11 @@ impl App {
                 let _ = tx.send(Audio::Error(e.to_string()));
             }
         });
-        self.hud_until = None;
-        if show_hud {
-            self.ui.show_hud()
-        } else {
+        self.hud = if show_hud { Hud::Active } else { Hud::Hidden };
+        self.ui.emit(json!({"type":"start","language":self.settings.language,"escape":escape,"reduced":self.settings.reduce_motion}));
+        if !show_hud {
             self.ui.hide_hud()
         }
-        self.ui.emit(json!({"type":"start","language":self.settings.language,"escape":escape,"reduced":self.settings.reduce_motion}));
         Ok(())
     }
     fn stop(&mut self) {
@@ -192,7 +247,7 @@ impl App {
         }
     }
     fn cancel(&mut self) {
-        if let Some(r) = self.recording.take() {
+        if self.recording.take().is_some() {
             self.serial += 1;
             desktop::escape(false);
             if let Some(tray) = &self.ui.tray {
@@ -200,9 +255,7 @@ impl App {
             }
             self.ui
                 .emit(json!({"type":"cancel","text":"Dictation cancelled"}));
-            if r.show_hud {
-                self.show_briefly()
-            }
+            self.end_preview(false);
         }
     }
     fn finish(&mut self, result: Result<(String, String)>) {
@@ -221,9 +274,7 @@ impl App {
                     .map(|e| format!("{e:#}"))
                     .unwrap_or_else(|| "No speech detected".to_string());
                 self.ui.emit(json!({"type":"cancel","text":msg}));
-                if r.show_hud {
-                    self.show_briefly()
-                }
+                self.end_preview(false);
                 return;
             }
         };
@@ -253,9 +304,8 @@ impl App {
                     .unwrap_or_else(|| "Sent to app".into());
                 let _ = p.send_event(Message::Delivered(id, status));
             });
-        }
-        if r.show_hud {
-            self.show_briefly()
+        } else {
+            self.end_preview(true);
         }
         self.history.insert(0, entry);
         self.history.truncate(100);
@@ -310,6 +360,7 @@ impl App {
         );
     }
     fn cycle(&mut self) -> Result<()> {
+        ensure!(!self.inserting, "Finishing the previous dictation.");
         let mut cfg = self.settings.clone();
         cfg.language = cfg.next_language();
         let name =
@@ -317,13 +368,24 @@ impl App {
         self.update(cfg)?;
         self.ui.emit(json!({"type":"cycle","text":name}));
         if self.settings.overlay {
-            self.show_briefly()
+            self.hud = Hud::Notice(Hud::expires());
         }
         Ok(())
     }
     fn command(&mut self, v: Value) -> Result<()> {
         let action = v["action"].as_str().unwrap_or_default();
         match action {
+            "hudBounds" => {
+                // Only reveal the window once the current HTML layout is known.
+                // Ignore late replies after cancellation, hiding or a new hold.
+                if v["full"]
+                    .as_bool()
+                    .is_some_and(|full| self.hud.accepts(full))
+                {
+                    self.ui
+                        .show_hud(serde_json::from_value(v["bounds"].clone())?)?;
+                }
+            }
             "ready" => {
                 let hud = v["hud"] == true;
                 self.ready[hud as usize] = true;
@@ -389,9 +451,18 @@ impl App {
             Message::Ui(v) => self.command(v)?,
             Message::Menu(action) => self.command(json!({"action":action}))?,
             Message::Hotkey(CANCEL) => self.cancel(),
-            Message::Hotkey(TALK) if self.editing_key.is_none() => self.start(true)?,
+            Message::Hotkey(TALK) if self.editing_key.is_none() => {
+                if let Some(key) = &self.settings.talk
+                    && self.talk_key.press(key)
+                {
+                    self.start(true)?;
+                }
+            }
             Message::Hotkey(CYCLE) if self.editing_key.is_none() => self.cycle()?,
-            Message::Level(id, level) if id == self.serial && self.recording.is_some() => {
+            Message::Level(id, level)
+                if id == self.serial
+                    && self.recording.as_ref().is_some_and(|r| r.stop.is_some()) =>
+            {
                 self.ui.emit(json!({"type":"level","value":level}))
             }
             Message::Preview(id, lang, text) if id == self.serial => self
@@ -401,9 +472,7 @@ impl App {
             Message::Delivered(id, status) if id == self.serial => {
                 self.inserting = false;
                 self.ui.emit(json!({"type":"delivery","text":status}));
-                if self.hud_until.is_some() {
-                    self.show_briefly()
-                }
+                self.end_preview(true);
             }
             _ => {}
         }
@@ -415,25 +484,29 @@ impl App {
             self.refresh_keys();
             self.send_settings()
         }
-        if self.hud_until.is_some_and(|t| now >= t) {
-            self.hud_until = None;
+        if self.hud.deadline().is_some_and(|t| now >= t) {
+            self.hud = Hud::Hidden;
             self.ui.hide_hud()
         }
-        let mut wake = self.hud_until.into_iter().chain(self.editing_key).min();
-        if let Some(r) = &self.recording
+        let mut wake = self
+            .hud
+            .deadline()
+            .into_iter()
+            .chain(self.editing_key)
+            .min();
+        let released = self.talk_key.released(now);
+        if self.talk_key.pending() {
+            let poll = now + TalkKey::POLL;
+            wake = Some(wake.map_or(poll, |t| t.min(poll)));
+        }
+        if let Some(r) = &mut self.recording
             && r.stop.is_some()
         {
-            let deadline = r.start + Duration::from_secs(15 * 60);
-            if now >= deadline
-                || (r.hold && !self.settings.talk.as_ref().is_some_and(desktop::held))
-            {
+            let deadline = r.deadline(now, released);
+            if now >= deadline {
                 self.stop();
             } else {
-                wake = Some(if r.hold {
-                    now + Duration::from_millis(12)
-                } else {
-                    deadline
-                });
+                wake = Some(wake.map_or(deadline, |t| t.min(deadline)));
             }
         }
         wake.map_or(ControlFlow::Wait, ControlFlow::WaitUntil)
@@ -514,8 +587,9 @@ fn run(smoke: bool) -> Result<()> {
         history,
         serial: 0,
         recording: None,
+        talk_key: TalkKey::default(),
         inserting: false,
-        hud_until: None,
+        hud: Hud::Hidden,
         editing_key: None,
         key_error: String::new(),
         smoke,

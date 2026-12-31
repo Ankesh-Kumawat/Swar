@@ -80,10 +80,40 @@ with sync_playwright() as pw:
     page.route("**/index.html",lambda route: route.fulfill(body=html,content_type="text/html"))
     page.reload()
     assert page.evaluate("hud")
+    def check_region(full, expected):
+        report = page.evaluate("calls.filter(c=>c.action==='hudBounds').at(-1)")
+        assert report["full"] is full
+        bounds = [round(n*size) for n,size in zip(report["bounds"], [516,138,516,138,516])]
+        assert bounds == expected, bounds
     emit("start",escape=True)
     emit("level",value=.55)
+    check_region(True, [16,24,500,126,27])
+    reports = page.evaluate("calls.filter(c=>c.action==='hudBounds').length")
+    def bar_position():
+        return page.evaluate("""() => ['capsule','live-status','mini-meter','mini-time'].map(id=>{
+            const r=document.getElementById(id).getBoundingClientRect();
+            return [r.left, r.top, r.width, r.height];
+        })""")
+    initial = bar_position()
+    for i, draft in enumerate(["", "hello", "hello " * 32, "", "नमस्ते", "आज हम " * 28, "hello"]):
+        emit("level",value=(i%4)/3)
+        emit("preview",language="hi" if i>2 else "en",text=draft)
+        assert bar_position() == initial, "HUD moved when preview changed"
+        if i == 3:
+            assert page.inner_text("#live").strip(), "Empty recheck cleared the live preview"
+    assert page.evaluate("calls.filter(c=>c.action==='hudBounds').length") == reports
+    emit("start",escape=True)
+    assert page.inner_text("#live") == "hello", "Repeated start reset the existing hold"
     emit("preview",language="hi",text="आज हम Swar का live preview देख रहे हैं।")
     shot("overlay")
+    emit("processing")
+    assert bar_position() == initial
+    emit("cancel",text="No speech detected")
+    check_region(False, [138,76,378,126,27])
+    assert page.inner_text("#live") == ""
+    emit("start",escape=True)
+    check_region(True, [16,24,500,126,27])
+    assert bar_position() == initial
     assert not errors,errors
     browser.close()
     print("UI checks passed")
