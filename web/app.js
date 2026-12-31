@@ -328,6 +328,48 @@ function bindControls(){
     save({[capturing]:{mods,vk:e.keyCode}});
   },true);
   all('[data-hold]').forEach(b=>b.onclick=()=>save({hold:b.dataset.hold==='true'}));
+  all('select').forEach(sel=>{
+    if(sel.dataset.enhanced)return;
+    sel.dataset.enhanced='1';
+    sel.hidden=true;
+    const wrap=document.createElement('div');
+    wrap.className='cselect';
+    const btn=document.createElement('button');
+    btn.type='button';
+    btn.className='cselect-btn';
+    const menu=document.createElement('div');
+    menu.className='cselect-menu';
+    menu.hidden=true;
+    const sync=()=>{
+      const opt=sel.options[sel.selectedIndex]||sel.options[0];
+      btn.innerHTML=`<span>${opt?opt.textContent:''}</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>`;
+      menu.innerHTML='';
+      [...sel.options].forEach((o,idx)=>{
+        const item=document.createElement('button');
+        item.type='button';
+        item.className='cselect-opt'+(idx===sel.selectedIndex?' selected':'');
+        item.textContent=o.textContent;
+        item.onclick=()=>{
+          sel.selectedIndex=idx;
+          sel.dispatchEvent(new Event('change',{bubbles:true}));
+          menu.hidden=true;
+          sync();
+        };
+        menu.append(item);
+      });
+    };
+    btn.onclick=e=>{
+      e.stopPropagation();
+      const was=menu.hidden;
+      all('.cselect-menu').forEach(m=>m.hidden=true);
+      if(was){sync();menu.hidden=false;}
+    };
+    document.addEventListener('mousedown',e=>{if(!wrap.contains(e.target))menu.hidden=true});
+    sel.parentNode.insertBefore(wrap,sel);
+    wrap.append(btn,menu,sel);
+    sync();
+  });
+}
   $('style').onchange=()=>save({style:$('style').value});
   $('device').onchange=()=>save({mic:$('device').value});
   all('[data-setting]').forEach(b=>b.onchange=()=>{

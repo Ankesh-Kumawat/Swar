@@ -129,5 +129,19 @@
 </div>
 <script src="art.js"></script>
 <script src="app.js"></script>
+<script>
+if (location.hostname === 'localhost' || location.hostname === '127.0.0.1') {
+  let prev = '';
+  setInterval(async () => {
+    try {
+      const r = await fetch('style.css?t=' + Date.now(), { cache: 'no-store' });
+      const h = await fetch('index.html?t=' + Date.now(), { cache: 'no-store' });
+      const cur = (await r.text()) + (await h.text());
+      if (prev && prev !== cur) location.reload();
+      prev = cur;
+    } catch {}
+  }, 600);
+}
+</script>
 </body>
 </html>
