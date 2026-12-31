@@ -1,6 +1,10 @@
 # Swar
 
-**Speak in Hindi or English and type directly into the Windows app you’re using.** Swar runs speech recognition on your PC using TinyASR. Hold **Alt + Q** for a live preview, then release to insert the finished text.
+<p align="center">
+  <img src="assets/swar.png" alt="Swar Logo" width="96" style="border-radius:20px">
+</p>
+
+**Fast, 100% offline speech-to-text dictation for Windows.** Speak in Hindi, English, or 90+ language modes and type directly into any Windows app—no cloud, no API keys, no account required. Hold **Alt + Q** for a live floating preview, then release to insert the finished text.
 
 ![The Swar desktop app with Hindi and English auto-detection](docs/dictation.png)
 
@@ -43,16 +47,26 @@ Settings, dictionary entries and snippets are stored as plain JSON in `%LOCALAPP
 
 History defaults to this session only. Optional saved history keeps up to 100 transcripts in `history.json` in the same directory. Turning off saved history deletes that file. History and the editable transcript are separate. Clearing one leaves the other intact.
 
-## Build and verify
+## Build & Run
 
-Use Windows x64 with Git, Rust, MSVC build tools, the Windows SDK and WebView2. Run these commands in Windows PowerShell. The pinned TinyASR submodule includes the model files. The first clone requires internet access.
+Use Windows x64 with Git, Rust, MSVC build tools, the Windows SDK, and WebView2.
 
 ```powershell
-git clone --recurse-submodules --shallow-submodules https://github.com/Ankesh-Kumawat/Swar.git
+git clone https://github.com/Ankesh-Kumawat/Swar.git
 Set-Location Swar
-.\Build.ps1
-.\tests\Verify.ps1
+cargo build --release
 ```
+
+### Build Windows Installer (`.exe`)
+1. Install [Inno Setup 6](https://jrsoftware.org/isdl.php).
+2. Run `cargo build --release`.
+3. Compile `installer.iss` in Inno Setup to generate `dist/SwarSetup-0.1.0.exe`.
+
+> **Note:** Speech models (~1.3 GB) are stored in `tinyasr/models/` and excluded from Git. Keep the `tinyasr/models` folder beside the executable (or in a `models` folder for portable builds).
+
+## Contributing & License
+
+Swar is open source under the [MIT License](LICENSE). Check the **Planned** tab inside the app for upcoming features (auto-downloading models, custom hotkeys, GPU/DirectML acceleration, audio device selector) and feel free to open an issue or pull request!
 
 The build script places Swar.exe in the project root. It also runs a hidden startup check that verifies both WebView2 windows and the Windows hotkey message route without opening the mic or sending keys. Use `.\Build.ps1 -Portable` to copy the executable, model files and TinyASR notices into `dist\Swar` for a local portable build. The model files take about 1.3 GB.
 
