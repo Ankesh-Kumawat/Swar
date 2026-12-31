@@ -16,6 +16,7 @@
       <button data-page="history"><i data-i="history"></i>History</button>
       <button data-page="words"><i data-i="book"></i>Dictionary</button>
       <button data-page="languages"><i data-i="globe"></i>Languages</button>
+      <button data-page="models"><i data-i="download"></i>Models</button>
       <button data-page="planned"><i data-i="book"></i>Planned</button>
     </nav>
     <div class="spacer drag"></div>
@@ -101,6 +102,24 @@
         <label class="pref"><div>Reduce motion<small>Use a still orb and simpler transitions</small></div><input type="checkbox" data-setting="reduce_motion"></label>
       </div>
       <div class="row about">Swar 0.1 · TinyASR<div class="spacer"></div><button class="secondary" id="quit"><i data-i="power"></i>Quit Swar</button></div>
+    </section>
+    <section id="models" class="scroll">
+      <h2>Speech Models (TinyASR)</h2>
+      <div class="group glass">
+        <div class="pref"><div>Where to place downloaded models<small>Put downloaded <code>.gz</code> files inside a <code>models\</code> folder next to <code>swar.exe</code> (or <code>tinyasr\models\</code> when building from source).</small></div></div>
+      </div>
+      <h2>Core Models (Required)</h2>
+      <div class="group glass">
+        <div class="pref"><div>Voice Activity Detection (Silero VAD)<small>silero_vad.onnx.gz · ~1.9 MB</small></div><a class="secondary" href="https://github.com/dkaraush/tinyasr/raw/main/models/silero_vad.onnx.gz" target="_blank">Download</a></div>
+        <div class="pref"><div>Language Identification (TinyLID)<small>tinylid.bin.gz · ~3.7 MB</small></div><a class="secondary" href="https://github.com/dkaraush/tinyasr/raw/main/models/tinylid.bin.gz" target="_blank">Download</a></div>
+        <div class="pref"><div>Punctuation &amp; Formatting (TinyPar)<small>tinypar.tpar.gz · ~0.7 MB</small></div><a class="secondary" href="https://github.com/dkaraush/tinyasr/raw/main/models/tinypar.tpar.gz" target="_blank">Download</a></div>
+      </div>
+      <h2>Language Packs</h2>
+      <div class="group glass">
+        <div class="pref"><div>Hindi, Marathi &amp; Urdu<small>hi-mr-ur.tzf.gz · ~30 MB</small></div><a class="secondary" href="https://github.com/dkaraush/tinyasr/raw/main/models/hi-mr-ur.tzf.gz" target="_blank">Download</a></div>
+        <div class="pref"><div>English, Spanish, Italian &amp; Portuguese<small>en-es-it-pt.tzf.gz · ~31 MB</small></div><a class="secondary" href="https://github.com/dkaraush/tinyasr/raw/main/models/en-es-it-pt.tzf.gz" target="_blank">Download</a></div>
+        <div class="pref"><div>All 37+ Language Packs<small>Browse the full TinyASR models catalog on GitHub</small></div><a class="secondary" href="https://github.com/dkaraush/tinyasr/tree/main/models" target="_blank">Open Catalog</a></div>
+      </div>
     </section>
     <section id="planned" class="scroll">
       <h2>Planned &amp; Open Source Roadmap</h2>
