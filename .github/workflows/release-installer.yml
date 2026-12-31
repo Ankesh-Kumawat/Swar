@@ -5,15 +5,25 @@ on:
   workflow_dispatch:
     inputs:
       release_tag:
-        description: 'Optional release tag (e.g. v0.1.0) to publish a GitHub Release'
-        required: false
-        default: ''
+        description: 'GitHub Release tag (e.g. v0.1.0)'
+        required: true
+        default: 'v0.1.0'
 
 permissions:
   contents: write
 
 jobs:
+  check:
+    name: 1. Cargo Check
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - run: cargo check
+
   build-installer:
+    name: 2. Build Release & Installer
+    needs: check
     runs-on: windows-latest
     steps:
       - name: Checkout repository
@@ -31,15 +41,15 @@ jobs:
       - name: Build SwarSetup.exe
         run: '& "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" installer.iss'
 
-      - name: Upload installer artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: SwarSetup-windows
-          path: dist/SwarSetup-*.exe
-
-      - name: Publish GitHub Release (if tag provided)
-        if: ${{ github.event.inputs.release_tag != '' }}
+      - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ github.event.inputs.release_tag }}
           files: dist/SwarSetup-*.exe
+
+      - name: Upload artifact (optional)
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: SwarSetup-windows
+          path: dist/SwarSetup-*.exe
