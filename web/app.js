@@ -369,7 +369,6 @@ function bindControls(){
     wrap.append(btn,menu,sel);
     sync();
   });
-}
   $('style').onchange=()=>save({style:$('style').value});
   $('device').onchange=()=>save({mic:$('device').value});
   all('[data-setting]').forEach(b=>b.onchange=()=>{
