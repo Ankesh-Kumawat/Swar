@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="en" data-view="main">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src data:; form-action 'none'; base-uri 'none'">
+<title>SwarLipi — Dictation</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="app">
+  <aside>
+    <div class="brand drag"><svg viewBox="0 0 40 40" aria-hidden="true"><defs><linearGradient id="brand" x2="1" y2=".6"><stop stop-color="#95ffed"/><stop offset=".55" stop-color="#91bfff"/><stop offset="1" stop-color="#cc9bff"/></linearGradient></defs><path d="M4 17V23M12 11V29M20 5V35M28 12V28M36 17V23" stroke="url(#brand)" fill="none" stroke-width="5" stroke-linecap="round"/></svg>SwarLipi</div>
+    <nav>
+      <button data-page="dictate" class="active"><i data-i="wave"></i>Dictation</button>
+      <button data-page="history"><i data-i="history"></i>History</button>
+      <button data-page="words"><i data-i="book"></i>Dictionary</button>
+      <button data-page="languages"><i data-i="globe"></i>Languages</button>
+    </nav>
+    <div class="spacer drag"></div>
+    <button data-page="settings"><i data-i="settings"></i>Settings</button>
+    <div class="local"><div class="seal"><i data-i="shield"></i></div><div>On device<small>TinyASR · Offline</small></div></div>
+  </aside>
+  <main>
+    <header class="drag">
+      <h1 id="title">Dictation</h1>
+      <div class="spacer"></div>
+      <button class="glass" id="language" title="Choose a language"><i data-i="globe"></i><span>Auto</span><i data-i="down"></i></button>
+      <div class="window-buttons">
+        <button data-cmd="minimize" title="Minimize"><i data-i="minus"></i></button>
+        <button data-cmd="maximize" title="Maximize or restore"><i data-i="max"></i></button>
+        <button data-cmd="hide" title="Hide to system tray"><i data-i="x"></i></button>
+      </div>
+    </header>
+    <section id="dictate" class="current">
+      <div id="stage">
+        <div id="art"><canvas id="waves"></canvas><canvas id="orb"></canvas></div>
+        <div class="actions">
+          <button id="record" class="primary"><i data-i="mic"></i><span>Start dictation</span></button>
+          <button class="round glass" id="cancel" data-cmd="cancel" title="Cancel recording"><i data-i="x"></i></button>
+        </div>
+        <div id="hint"></div>
+      </div>
+      <div class="sheet glass">
+        <div class="row">
+          <span class="caption" id="caption">Transcript</span>
+          <span id="time"></span><div id="meter"></div>
+          <div class="spacer"></div>
+          <button id="erase" title="Clear transcript"><i data-i="trash"></i></button>
+          <button id="copy"><i data-i="copy"></i>Copy</button>
+        </div>
+        <textarea id="transcript" dir="auto" spellcheck="false" aria-label="Transcript" placeholder="Your words will appear here as you speak."></textarea>
+        <div class="row foot"><span id="count">0 words</span><div class="spacer"></div><button id="mic" title="Input settings"><i data-i="mic"></i><span>Default microphone</span></button></div>
+      </div>
+    </section>
+    <section id="history" class="scroll">
+      <div class="row tools">
+        <label class="search"><i data-i="search"></i><input id="find-history" type="search" placeholder="Search transcripts"></label>
+        <button class="secondary" id="clear"><i data-i="trash"></i>Clear all</button>
+      </div>
+      <div class="subtitle" id="privacy"></div><div id="entries"></div>
+    </section>
+    <section id="words" class="scroll">
+      <div class="seg" id="word-tabs"><button class="selected" data-tab="words">Personal words</button><button data-tab="rules">Snippets</button></div>
+      <p class="subtitle" id="word-help"></p>
+      <form id="word-form">
+        <input id="spoken" autocomplete="off" maxlength="80" required placeholder="Add a name or a technical term" aria-label="Spoken word">
+        <textarea id="written" placeholder="Expand to this text" aria-label="Replacement text" maxlength="500"></textarea>
+        <button class="secondary" type="submit"><i data-i="plus"></i>Add</button>
+      </form>
+      <div id="word-list"></div>
+    </section>
+    <section id="languages" class="scroll">
+      <div class="row tools">
+        <label class="search"><i data-i="search"></i><input id="find-language" type="search" placeholder="Search languages and scripts"></label>
+        <button class="secondary" id="favorite-filter"><i data-i="star"></i>Favorites</button>
+      </div>
+      <p class="subtitle" id="lang-help"></p>
+      <div id="lang-grid"></div>
+    </section>
+    <section id="settings" class="scroll">
+      <h2>Keyboard</h2>
+      <div class="group glass">
+        <div class="pref"><div>Dictation shortcut<small>Click, then press a new combination</small></div><button class="key" data-key="talk"></button><button class="disable-key" data-off="talk" title="Disable dictation shortcut"><i data-i="x"></i></button></div>
+        <div class="pref"><div>Next language<small>Cycle through Auto and your favorites</small></div><button class="key" data-key="cycle"></button><button class="disable-key" data-off="cycle" title="Disable language shortcut"><i data-i="x"></i></button></div>
+        <div class="pref"><div>Shortcut mode<small id="mode-help"></small></div><div class="seg"><button data-hold="true">Hold</button><button data-hold="false">Toggle</button></div></div>
+      </div>
+      <div id="key-error" role="alert"></div>
+      <h2>Voice &amp; output</h2>
+      <div class="group glass">
+        <div class="pref"><div>Microphone</div><select id="device" aria-label="Microphone"></select><button title="Refresh devices" data-cmd="devices"><i data-i="refresh"></i></button></div>
+        <div class="pref"><div>Text style<small id="style-help"></small></div><select id="style" aria-label="Text style"><option value="natural">Natural</option><option value="clean">Clean English</option><option value="plain">Casual</option></select></div>
+        <label class="pref"><div>Type into other apps<small>Use the global shortcut with a text field focused</small></div><input type="checkbox" data-setting="insert"></label>
+        <label class="pref"><div>Floating preview<small>See live words above the taskbar</small></div><input type="checkbox" data-setting="overlay"></label>
+      </div>
+      <h2>Privacy &amp; performance</h2>
+      <div class="group glass">
+        <label class="pref"><div>Save history on this PC<small>Keep the last 100 transcripts in a local file. Audio stays in memory.</small></div><input type="checkbox" data-setting="history"></label>
+        <label class="pref"><div>Low CPU mode<small>Review partial text less often</small></div><input type="checkbox" data-setting="low_cpu"></label>
+        <label class="pref"><div>Reduce motion<small>Use a still orb and simpler transitions</small></div><input type="checkbox" data-setting="reduce_motion"></label>
+      </div>
+      <div class="row about">SwarLipi 0.1 · TinyASR<div class="spacer"></div><button class="secondary" id="quit"><i data-i="power"></i>Quit SwarLipi</button></div>
+    </section>
+    <div class="popover glass" id="chooser" hidden></div>
+    <div class="glass" id="toast" role="status"></div>
+  </main>
+  <dialog class="glass" id="confirm"><h3></h3><p></p><div class="row"><div class="spacer"></div><button id="no">Cancel</button><button id="yes" class="secondary"></button></div></dialog>
+</div>
+<div id="hud">
+  <div id="capsule">
+    <div class="row"><div id="pearl"></div><span id="live-status"></span><div id="mini-meter"></div><div class="spacer"></div><span id="mini-time"></span><span id="esc">Esc</span></div>
+    <div id="live" dir="auto"></div>
+  </div>
+</div>
+<script src="art.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,30 @@
+[package]
+name = "swarlipi"
+version = "0.1.0"
+edition = "2024"
+description = "SwarLipi • offline dictation for Windows"
+default-run = "swarlipi"
+
+[dependencies]
+tinyasr = { path = "tinyasr" }
+anyhow = "1"
+flate2 = "1"
+regex = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tao = "0.38"
+tray-icon = "0.27"
+window-vibrancy = "0.8"
+wry = "0.58"
+windows-sys = { version = "0.61", features = [
+    "Win32_Foundation", "Win32_Graphics_Dwm", "Win32_Graphics_Gdi",
+    "Win32_Media_Audio", "Win32_Media_Multimedia", "Win32_Security",
+    "Win32_System_Threading", "Win32_System_DataExchange", "Win32_System_Memory",
+    "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_WindowsAndMessaging"
+] }
+
+[build-dependencies]
+tauri-winres = "0.3"
+
+[profile.release]
+strip = "symbols"

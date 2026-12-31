@@ -1,0 +1,16 @@
+/target/
+/previews/
+/dist/
+/Vela.exe
+/SwarLipi.exe
+/models_unpacked/
+/wispr_cli/
+/wispr_demo.py
+.env
+.env.*
+*.pcm
+*.wav
+settings.json
+history.json
+__pycache__/
+*.log
