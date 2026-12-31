@@ -150,7 +150,7 @@ impl App {
                 cfg: self.settings.clone(),
                 audio,
             })
-            .map_err(|_| anyhow!("Recognizer stopped. Restart SwarLipi."))?;
+            .map_err(|_| anyhow!("Recognizer stopped. Restart Swar."))?;
         self.recording = Some(Recording {
             start: Instant::now(),
             stop: Some(stop),
@@ -161,7 +161,7 @@ impl App {
         });
         let escape = desktop::escape(true);
         if let Some(tray) = &self.ui.tray {
-            let _ = tray.set_tooltip(Some("SwarLipi · Listening"));
+            let _ = tray.set_tooltip(Some("Swar · Listening"));
         }
         let p = self.proxy.clone();
         let name = self.settings.mic.clone();
@@ -196,7 +196,7 @@ impl App {
             self.serial += 1;
             desktop::escape(false);
             if let Some(tray) = &self.ui.tray {
-                let _ = tray.set_tooltip(Some("SwarLipi · Offline dictation"));
+                let _ = tray.set_tooltip(Some("Swar · Offline dictation"));
             }
             self.ui
                 .emit(json!({"type":"cancel","text":"Dictation cancelled"}));
@@ -211,7 +211,7 @@ impl App {
         };
         desktop::escape(false);
         if let Some(tray) = &self.ui.tray {
-            let _ = tray.set_tooltip(Some("SwarLipi · Offline dictation"));
+            let _ = tray.set_tooltip(Some("Swar · Offline dictation"));
         }
         let (language, text) = match result {
             Ok((lang, t)) if !t.is_empty() => (lang, t),
@@ -449,10 +449,10 @@ fn quit() -> ! {
 fn run(smoke: bool) -> Result<()> {
     if !smoke {
         unsafe {
-            let handle = CreateMutexW(ptr::null(), 0, windows_sys::w!("Local\\SwarLipiDictation0"));
-            ensure!(!handle.is_null(), "Could not start SwarLipi.");
+            let handle = CreateMutexW(ptr::null(), 0, windows_sys::w!("Local\\SwarDictation0"));
+            ensure!(!handle.is_null(), "Could not start Swar.");
             if GetLastError() == ERROR_ALREADY_EXISTS {
-                let hwnd = FindWindowW(ptr::null(), windows_sys::w!("SwarLipi — Dictation"));
+                let hwnd = FindWindowW(ptr::null(), windows_sys::w!("Swar — Dictation"));
                 if !hwnd.is_null() {
                     ShowWindow(hwnd, SW_RESTORE);
                     SetForegroundWindow(hwnd);
@@ -462,18 +462,16 @@ fn run(smoke: bool) -> Result<()> {
         }
     }
     let path = if smoke {
-        std::env::temp_dir().join("SwarLipiSmoke")
+        std::env::temp_dir().join("SwarSmoke")
     } else {
         let local =
             PathBuf::from(std::env::var_os("LOCALAPPDATA").context("Missing LOCALAPPDATA")?);
-        let current = local.join("SwarLipi");
-        let previous = local.join("Vela");
         // Keep existing preferences and local history in place across the rename.
-        if !current.join("settings.json").is_file() && previous.join("settings.json").is_file() {
-            previous
-        } else {
-            current
-        }
+        ["Swar", "SwarLipi", "Vela"]
+            .into_iter()
+            .map(|name| local.join(name))
+            .find(|dir| dir.join("settings.json").is_file())
+            .unwrap_or_else(|| local.join("Swar"))
     };
     fs::create_dir_all(&path)?;
     let settings: Settings = fs::read(path.join("settings.json"))

@@ -1,9 +1,9 @@
 [package]
-name = "swarlipi"
+name = "swar"
 version = "0.1.0"
 edition = "2024"
-description = "SwarLipi • offline dictation for Windows"
-default-run = "swarlipi"
+description = "Swar • offline dictation for Windows"
+default-run = "swar"
 
 [dependencies]
 tinyasr = { path = "tinyasr" }

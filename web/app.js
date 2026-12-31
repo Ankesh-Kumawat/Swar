@@ -83,7 +83,7 @@ function idleHint(){
   if(globalError){
     hint.replaceChildren(button('Shortcut unavailable · Open settings',()=>go('settings')));
   }else if(cfg?.talk){
-    hint.innerHTML=(cfg.hold?'Hold ':'Press ')+shortcut(cfg.talk)+(cfg.insert?' in any app':' to dictate into SwarLipi');
+    hint.innerHTML=(cfg.hold?'Hold ':'Press ')+shortcut(cfg.talk)+(cfg.insert?' in any app':' to dictate into Swar');
   }else hint.textContent='Use the button to dictate here';
 }
 function reset(){
@@ -151,7 +151,7 @@ function liveEvent(e){
       break;
     case 'done':
       reset();previous='';
-      if(hud)hudNotice(e.typing?'Typing…':'Ready in SwarLipi');
+      if(hud)hudNotice(e.typing?'Typing…':'Ready in Swar');
       else{
         transcript.value=e.entry.text;transcript.scrollTop=0;updateText();
         $('caption').textContent=langName(e.entry.language);
@@ -224,7 +224,7 @@ function renderLanguages(){
 }
 function renderHistory(){
   const query=$('find-history').value.toLowerCase().trim();
-  $('privacy').textContent=cfg.history?'Saved locally · Up to 100 recent transcripts':'Session only · History disappears when you quit SwarLipi';
+  $('privacy').textContent=cfg.history?'Saved locally · Up to 100 recent transcripts':'Session only · History disappears when you quit Swar';
   $('clear').disabled=!historyItems.length;
   const entries=$('entries');entries.replaceChildren();
   for(const entry of historyItems){
@@ -312,7 +312,7 @@ function bindControls(){
   document.addEventListener('visibilitychange',animate);
   updateText();
 }
-window.swarlipi=e=>{
+window.swar=e=>{
   if(e.type==='check'){
     if(hud || (langs.length>0&&cfg&&$('language').textContent.trim()))send('checked',{hud});
     return;

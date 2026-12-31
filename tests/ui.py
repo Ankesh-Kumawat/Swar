@@ -21,11 +21,11 @@ with sync_playwright() as pw:
     page.set_default_timeout(5000)
     page.add_init_script("""window.calls = []; window.ipc={postMessage:raw=>{
         const data=JSON.parse(raw); calls.push(data);
-        if(data.action==='save')window.swarlipi({type:'settings', settings:data.settings});
+        if(data.action==='save')window.swar({type:'settings', settings:data.settings});
     }};""")
     page.goto((root / "web/index.html").as_uri())
     def emit(kind, **values):
-        page.evaluate("event=>window.swarlipi(event)",dict(type=kind,**values))
+        page.evaluate("event=>window.swar(event)",dict(type=kind,**values))
     def shot(name):
         page.wait_for_timeout(470)
         page.screenshot(path=out / f"{name}.png", omit_background=True)
@@ -82,7 +82,7 @@ with sync_playwright() as pw:
     assert page.evaluate("hud")
     emit("start",escape=True)
     emit("level",value=.55)
-    emit("preview",language="hi",text="आज हम SwarLipi का live preview देख रहे हैं।")
+    emit("preview",language="hi",text="आज हम Swar का live preview देख रहे हैं।")
     shot("overlay")
     assert not errors,errors
     browser.close()

@@ -8,8 +8,8 @@ try {
     if ($Speech) {
         New-Item -ItemType Directory -Path 'target\testdata' -Force | Out-Null
         $dir = (Resolve-Path 'target\testdata').Path
-        $env:SWARLIPI_TEST_PCM = Join-Path $dir 'english.pcm'
-        $env:SWARLIPI_HINDI_PCM = Join-Path $dir 'hindi.pcm'
+        $env:SWAR_TEST_PCM = Join-Path $dir 'english.pcm'
+        $env:SWAR_HINDI_PCM = Join-Path $dir 'hindi.pcm'
         $wav = Join-Path $dir 'english.wav'
         Add-Type -AssemblyName System.Speech
         $voice = New-Object System.Speech.Synthesis.SpeechSynthesizer
@@ -18,7 +18,7 @@ try {
             $voice.Speak('Good morning. This is a simple test of live dictation. Please write these words correctly on my computer.')
         }
         finally { $voice.Dispose() }
-        ffmpeg -v error -y -i $wav -ac 1 -ar 16000 -f s16le $env:SWARLIPI_TEST_PCM
+        ffmpeg -v error -y -i $wav -ac 1 -ar 16000 -f s16le $env:SWAR_TEST_PCM
         if ($LASTEXITCODE -ne 0) { throw 'Failed to create the English test speech' }
         python tests/hindi_fixture.py
         if ($LASTEXITCODE -ne 0) { throw 'Check the optional Piper test requirements in README.md' }

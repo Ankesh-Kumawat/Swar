@@ -59,12 +59,12 @@ fn main() {
         }
     }
     ico.extend([0; 512]);
-    let path = dir.join("swarlipi.ico");
+    let path = dir.join("swar.ico");
     fs::write(&path, ico).unwrap();
     tauri_winres::WindowsResource::new()
         .set_icon(path.to_str().unwrap())
-        .set("ProductName", "SwarLipi")
-        .set("FileDescription", "SwarLipi • Offline dictation")
+        .set("ProductName", "Swar")
+        .set("FileDescription", "Swar • Offline dictation")
         .compile()
         .unwrap();
 }

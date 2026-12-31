@@ -20,10 +20,10 @@ const ICON: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/icon.rgba"));
 fn tray(proxy: Proxy) -> Result<TrayIcon> {
     let menu = Menu::new();
     menu.append_items(&[
-        &MenuItem::with_id("open", "Open SwarLipi", true, None),
+        &MenuItem::with_id("open", "Open Swar", true, None),
         &MenuItem::with_id("toggle", "Start / stop dictation", true, None),
         &MenuItem::with_id("cycle", "Next language", true, None),
-        &MenuItem::with_id("quit", "Quit SwarLipi", true, None),
+        &MenuItem::with_id("quit", "Quit Swar", true, None),
     ])?;
     let p = proxy.clone();
     MenuEvent::set_event_handler(Some(Arc::new(move |e| {
@@ -42,7 +42,7 @@ fn tray(proxy: Proxy) -> Result<TrayIcon> {
         }
     }));
     Ok(TrayIconBuilder::new()
-        .with_tooltip("SwarLipi · Offline dictation")
+        .with_tooltip("Swar · Offline dictation")
         .with_icon(tray_icon::Icon::from_rgba(ICON.to_vec(), 64, 64)?)
         .with_menu(Box::new(menu))
         .with_menu_on_left_click(false)
@@ -104,7 +104,7 @@ impl Shell {
     pub fn new(events: &EventLoop<Message>, path: &Path, smoke: bool) -> Result<Self> {
         let proxy = events.create_proxy();
         let main = WindowBuilder::new()
-            .with_title("SwarLipi — Dictation")
+            .with_title("Swar — Dictation")
             .with_decorations(false)
             .with_transparent(true)
             .with_undecorated_shadow(true)
@@ -136,7 +136,7 @@ impl Shell {
             );
         }
         let hud = WindowBuilder::new()
-            .with_title("SwarLipi live preview")
+            .with_title("Swar live preview")
             .with_inner_size(LogicalSize::new(516., 138.))
             .with_resizable(false)
             .with_transparent(true)
@@ -179,13 +179,13 @@ impl Shell {
         desktop::hide_overlay(&self.hud)
     }
     pub fn emit(&self, value: Value) {
-        let call = format!("window.swarlipi?.({value})");
+        let call = format!("window.swar?.({value})");
         let _ = self.main_view.evaluate_script(&call);
         let _ = self.hud_view.evaluate_script(&call);
     }
     pub fn main_only(&self, value: Value) {
         let _ = self
             .main_view
-            .evaluate_script(&format!("window.swarlipi?.({value})"));
+            .evaluate_script(&format!("window.swar?.({value})"));
     }
 }

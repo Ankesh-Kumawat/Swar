@@ -101,16 +101,13 @@ impl Target {
         {
             ensure!(
                 start.elapsed() < Duration::from_millis(1800),
-                "Keys held · copy from SwarLipi"
+                "Keys held · copy from Swar"
             );
             std::thread::sleep(Duration::from_millis(15));
         }
         let events = unicode_events(text);
         for batch in events.chunks(256) {
-            ensure!(
-                self == Self::current(),
-                "Focus changed · copy from SwarLipi"
-            );
+            ensure!(self == Self::current(), "Focus changed · copy from Swar");
             let sent = unsafe {
                 SendInput(
                     batch.len() as u32,
@@ -120,7 +117,7 @@ impl Target {
             };
             ensure!(
                 sent as usize == batch.len(),
-                "Typing blocked · copy from SwarLipi"
+                "Typing blocked · copy from Swar"
             );
         }
         Ok(())
@@ -210,7 +207,7 @@ pub fn warning(msg: &str) {
         MessageBoxW(
             ptr::null_mut(),
             text.as_ptr(),
-            windows_sys::w!("SwarLipi"),
+            windows_sys::w!("Swar"),
             MB_OK | MB_ICONWARNING,
         );
     }

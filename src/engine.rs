@@ -28,7 +28,7 @@ fn root_dir() -> Result<PathBuf> {
             }
         }
     }
-    bail!("Model folder missing. Keep SwarLipi beside tinyasr/models or a models folder.")
+    bail!("Model folder missing. Keep Swar beside tinyasr/models or a models folder.")
 }
 
 fn read_model(root: &std::path::Path, file: &str) -> Result<Vec<u8>> {
@@ -314,12 +314,12 @@ mod tests {
     #[test]
     #[ignore = "runs offline speech inference on a supplied 16 kHz s16le fixture"]
     fn speech_stream() -> Result<()> {
-        stream_fixture("SWARLIPI_TEST_PCM", "en")
+        stream_fixture("SWAR_TEST_PCM", "en")
     }
     #[test]
     #[ignore = "requires synthetic Hindi from tests/hindi_fixture.py"]
     fn hindi_stream() -> Result<()> {
-        stream_fixture("SWARLIPI_HINDI_PCM", "hi")
+        stream_fixture("SWAR_HINDI_PCM", "hi")
     }
 
     fn stream_fixture(path: &str, expected: &str) -> Result<()> {

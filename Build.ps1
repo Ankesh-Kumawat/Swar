@@ -10,13 +10,13 @@ try {
     }
     cargo build --locked --release
     if ($LASTEXITCODE -ne 0) { throw 'Cargo build failed' }
-    $executable = Join-Path $PSScriptRoot 'SwarLipi.exe'
-    Copy-Item -LiteralPath 'target\release\swarlipi.exe' -Destination $executable -Force
+    $executable = Join-Path $PSScriptRoot 'Swar.exe'
+    Copy-Item -LiteralPath 'target\release\swar.exe' -Destination $executable -Force
     $check = Start-Process -FilePath $executable -ArgumentList '--smoke-test' -Wait -PassThru -WindowStyle Hidden
-    if ($check.ExitCode -ne 0) { throw "SwarLipi startup check failed with code $($check.ExitCode)" }
+    if ($check.ExitCode -ne 0) { throw "Swar startup check failed with code $($check.ExitCode)" }
     Write-Output "Ready at $executable"
     if ($Portable) {
-        $folder = Join-Path $PSScriptRoot 'dist\SwarLipi'
+        $folder = Join-Path $PSScriptRoot 'dist\Swar'
         $models = Join-Path $folder 'models'
         New-Item -ItemType Directory -Path $models -Force | Out-Null
         Copy-Item -LiteralPath $executable -Destination $folder -Force

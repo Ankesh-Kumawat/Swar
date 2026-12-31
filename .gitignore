@@ -1,8 +1,7 @@
 /target/
 /previews/
 /dist/
-/Vela.exe
-/SwarLipi.exe
+/*.exe
 /models_unpacked/
 /wispr_cli/
 /wispr_demo.py
